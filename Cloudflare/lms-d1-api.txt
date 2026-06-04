@@ -1,0 +1,165 @@
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET,HEAD,POST,OPTIONS",
+  "Access-Control-Max-Age": "86400",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+};
+
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { headers: corsHeaders });
+    }
+
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+/g, '/');
+
+    if (request.method === "POST") {
+      try {
+        const body = await request.json();
+
+        // ==========================================
+        // ENDPOINT: INITIAL LOGIN
+        // ==========================================
+        if (path === "/api/login") {
+          const { sno, pin, userAgent, forceLogin } = body;
+          const loginId = sno.trim().toUpperCase();
+
+          let userRecord;
+          let role = "student";
+
+          // 1. Verify Credentials & Set Role
+          if (loginId.startsWith("L-")) {
+            role = "lecturer";
+            userRecord = await env.DB.prepare(
+              "SELECT * FROM Lecturers WHERE TRIM(UPPER(empNo)) = ? AND TRIM(pin) = ? AND UPPER(TRIM(status)) = 'ACTIVE'"
+            ).bind(loginId, pin).first();
+          } else {
+            userRecord = await env.DB.prepare(
+              "SELECT * FROM Students WHERE TRIM(sno) = ? AND TRIM(pin) = ? AND UPPER(TRIM(status)) = 'ACTIVE'"
+            ).bind(loginId, pin).first();
+          }
+
+          if (!userRecord) {
+            return new Response(JSON.stringify({ error: "Invalid ID or PIN." }), { status: 400, headers: corsHeaders });
+          }
+
+          // 2. CHECK FOR EXISTING SESSION & 3. KICK OUT OLD SESSIONS
+          if (role === "lecturer") {
+            if (!forceLogin) {
+              const existingSession = await env.DB.prepare("SELECT * FROM LecturerSessions WHERE empNo = ? AND expires_at > CURRENT_TIMESTAMP").bind(loginId).first();
+              if (existingSession) return new Response(JSON.stringify({ requiresForce: true }), { status: 200, headers: corsHeaders });
+            }
+            await env.DB.prepare("DELETE FROM LecturerSessions WHERE empNo = ?").bind(loginId).run();
+          } else {
+            if (!forceLogin) {
+              const existingSession = await env.DB.prepare("SELECT * FROM Sessions WHERE sno = ? AND expires_at > CURRENT_TIMESTAMP").bind(loginId).first();
+              if (existingSession) return new Response(JSON.stringify({ requiresForce: true }), { status: 200, headers: corsHeaders });
+            }
+            await env.DB.prepare("DELETE FROM Sessions WHERE sno = ?").bind(loginId).run();
+          }
+
+          // 4. Create new secure session token (3 HOURS EXPIRATION)
+          const sessionToken = crypto.randomUUID();
+          const expiresAt = new Date();
+          expiresAt.setHours(expiresAt.getHours() + 3);
+
+          if (role === "lecturer") {
+            await env.DB.prepare(
+              "INSERT INTO LecturerSessions (session_token, empNo, user_agent, expires_at) VALUES (?, ?, ?, ?)"
+            ).bind(sessionToken, loginId, userAgent || "Web", expiresAt.toISOString()).run();
+          } else {
+            await env.DB.prepare(
+              "INSERT INTO Sessions (session_token, sno, user_agent, expires_at) VALUES (?, ?, ?, ?)"
+            ).bind(sessionToken, loginId, userAgent || "Web", expiresAt.toISOString()).run();
+          }
+
+          // --- HARMONIZED EXPIRY FIX ---
+          // Added expiresAt.getTime() to sync frontend with the D1 3-hour limit
+          return new Response(JSON.stringify({ 
+              success: true, 
+              sessionToken: sessionToken, 
+              role: role,
+              expiresAt: expiresAt.getTime() 
+          }), { status: 200, headers: corsHeaders });
+        }
+
+        // ==========================================
+        // ENDPOINT: VERIFY ACTIVE SESSION
+        // ==========================================
+        if (path === "/api/verifySession") {
+          const authHeader = request.headers.get("Authorization");
+          if (!authHeader || !authHeader.startsWith("Bearer ")) {
+            return new Response(JSON.stringify({ error: "Missing token" }), { status: 401, headers: corsHeaders });
+          }
+          
+          const token = authHeader.split(" ")[1];
+          
+          // Try fetching from Student Sessions first
+          let session = await env.DB.prepare(`
+            SELECT Students.sno, 'student' as role FROM Sessions 
+            JOIN Students ON Sessions.sno = Students.sno
+            WHERE Sessions.session_token = ? AND Sessions.expires_at > CURRENT_TIMESTAMP
+          `).bind(token).first();
+
+          // If not a student, try fetching from Lecturer Sessions
+          if (!session) {
+            session = await env.DB.prepare(`
+              SELECT Lecturers.empNo as sno, 'lecturer' as role FROM LecturerSessions 
+              JOIN Lecturers ON LecturerSessions.empNo = Lecturers.empNo
+              WHERE LecturerSessions.session_token = ? AND LecturerSessions.expires_at > CURRENT_TIMESTAMP
+            `).bind(token).first();
+          }
+
+          if (!session) {
+            return new Response(JSON.stringify({ error: "Session expired or logged in elsewhere." }), { status: 401, headers: corsHeaders });
+          }
+
+          return new Response(JSON.stringify({ success: true, sno: session.sno, role: session.role }), { status: 200, headers: corsHeaders });
+        }
+
+        // ==========================================
+        // ENDPOINT: SECURE LOGOUT
+        // ==========================================
+        if (path === "/api/logout") {
+          const authHeader = request.headers.get("Authorization");
+          if (authHeader && authHeader.startsWith("Bearer ")) {
+            const token = authHeader.split(" ")[1];
+            // Blanket delete: Try removing from both tables to ensure it is dead
+            await env.DB.prepare("DELETE FROM Sessions WHERE session_token = ?").bind(token).run();
+            await env.DB.prepare("DELETE FROM LecturerSessions WHERE session_token = ?").bind(token).run();
+          }
+          return new Response(JSON.stringify({ success: true }), { status: 200, headers: corsHeaders });
+        }
+
+        // ==========================================
+        // ENDPOINT: UPDATE PIN (STUDENTS ONLY FOR NOW)
+        // ==========================================
+        if (path === "/api/updatePin") {
+          const { sno, newPin } = body;
+          await env.DB.prepare("UPDATE Students SET pin = ? WHERE sno = ?").bind(newPin, sno).run();
+          return new Response(JSON.stringify({ success: true }), { status: 200, headers: corsHeaders });
+        }
+
+        // ==========================================
+        // ENDPOINT: REGISTER NEW STUDENT
+        // ==========================================
+        if (path === "/api/register") {
+          const { sno, name, email, course, yrSec, pin } = body;
+          await env.DB.prepare(
+            "INSERT INTO Students (sno, name, email, course, yrSec, pin, status) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')"
+          ).bind(sno, name, email, course, yrSec, pin).run();
+          
+          return new Response(JSON.stringify({ success: true }), { status: 200, headers: corsHeaders });
+        }
+
+        return new Response(JSON.stringify({ error: "Endpoint not found" }), { status: 404, headers: corsHeaders });
+
+      } catch (err) {
+        return new Response(JSON.stringify({ error: err.message }), { status: 500, headers: corsHeaders });
+      }
+    }
+
+    return new Response("PLV Auth API Active", { status: 200, headers: corsHeaders });
+  }
+};

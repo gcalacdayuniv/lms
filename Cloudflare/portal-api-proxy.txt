@@ -1,0 +1,101 @@
+export default {
+  async fetch(request, env) {
+    // --- 🚨 SECURITY TOGGLE 🚨 ---
+    const ALLOW_ALL_SITES = false; 
+
+    // 1. AUTHORIZED DOMAINS
+    const ALLOWED_ORIGINS = [
+      "https://login.plv.workers.dev",
+      "https://www.plv.workers.dev",
+      "https://plv.workers.dev" // <-- ADDED NAKED DOMAIN
+    ];
+
+    // 2. YOUR SECRETS & GOOGLE SCRIPT URLs (Pulled from Environment Variables)
+    const API_SECRET = env.API_SECRET; 
+    const LIVE_GAS_URL = env.LIVE_GAS_URL;
+    const STAGING_GAS_URL = env.STAGING_GAS_URL;
+
+    // Optional but recommended: Guard clause to catch missing variables early
+    if (!API_SECRET || !LIVE_GAS_URL || !STAGING_GAS_URL) {
+      return new Response(JSON.stringify({ error: "Server Configuration Error: Missing environment variables." }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+
+    // 3. BULLETPROOF ROUTING DETECTION
+    const originHeader = request.headers.get("Origin") || "";
+    const refererHeader = request.headers.get("Referer") || "";
+    const requestSource = originHeader || refererHeader || "*";
+    
+    const responseOrigin = ALLOW_ALL_SITES ? "*" : (originHeader || "*");
+
+    let targetGAS = LIVE_GAS_URL; 
+    let activeEnvironment = "LIVE"; 
+
+    // If request comes from testing domains OR the naked domain, route to Staging
+    const isStaging = requestSource.includes("www.plv.workers.dev") || 
+                      requestSource.includes("testplv.plv.workers.dev") ||
+                      requestSource === "https://plv.workers.dev" ||
+                      requestSource === "https://plv.workers.dev/";
+
+    if (isStaging) {
+      targetGAS = STAGING_GAS_URL;
+      activeEnvironment = "STAGING";
+    }
+
+    // 4. HANDLE CORS PREFLIGHT (Browser Security Check)
+    if (request.method === "OPTIONS") {
+      if (ALLOW_ALL_SITES || ALLOWED_ORIGINS.some(url => requestSource.includes(url))) {
+        return new Response(null, {
+          headers: {
+            "Access-Control-Allow-Origin": responseOrigin,
+            "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type",
+          }
+        });
+      }
+      return new Response("Forbidden", { status: 403 });
+    }
+
+    // 5. BLOCK UNAUTHORIZED DOMAINS
+    if (!ALLOW_ALL_SITES && !ALLOWED_ORIGINS.some(url => requestSource.includes(url))) {
+      return new Response(JSON.stringify({ error: "ACCESS DENIED: Unauthorized Domain." }), { 
+        status: 403, 
+        headers: { "Content-Type": "application/json" } 
+      });
+    }
+
+    // 6. INJECT SECRET AND FORWARD TO GOOGLE
+    if (request.method === "POST") {
+      try {
+        const body = await request.json();
+        
+        body.secretKey = API_SECRET;
+
+        const gasResponse = await fetch(targetGAS, {
+          method: "POST",
+          body: JSON.stringify(body),
+          headers: { "Content-Type": "text/plain;charset=utf-8" } 
+        });
+
+        const data = await gasResponse.text();
+        
+        return new Response(data, {
+          headers: {
+            "Access-Control-Allow-Origin": responseOrigin,
+            "Content-Type": "application/json",
+            "X-Active-Environment": activeEnvironment // <-- Check this in your Network Tab!
+          }
+        });
+      } catch (err) {
+        return new Response(JSON.stringify({ error: "Proxy Error: " + err.message }), { 
+          status: 500,
+          headers: { "Access-Control-Allow-Origin": responseOrigin, "Content-Type": "application/json" } 
+        });
+      }
+    }
+
+    return new Response("Method Not Allowed", { status: 405 });
+  }
+};

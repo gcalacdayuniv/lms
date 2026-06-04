@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Online Portal</title>
+    
+    <link rel="icon" href="https://plvexam.blogspot.com/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="styles.css">
+    
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 font-sans h-screen flex flex-col overflow-hidden relative" oncontextmenu="return false;">
+
+    <!-- LOGIN SCREEN -->
+    <div id="loginScreen" class="fixed inset-0 bg-blue-900 z-[200] flex flex-col items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-sm">
+            <div class="text-center mb-6">
+                <i class="fas fa-shield-alt text-5xl text-blue-600 mb-2"></i>
+                <h1 class="text-2xl font-bold text-gray-800">Secure Portal</h1>
+                <p class="text-sm text-gray-500">Sign in to your account</p>
+            </div>
+            <form id="loginForm" class="space-y-4" onsubmit="event.preventDefault(); attemptLogin();">
+                <div id="errorMsg" class="bg-red-50 text-red-600 p-3 rounded-lg text-sm font-bold text-center hidden"></div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Account Number</label>
+                    <input type="text" id="loginStudentNo" placeholder="e.g. 26-1234" required class="w-full border p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 uppercase">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 uppercase mb-1">PIN</label>
+                    <div class="relative">
+                        <input type="password" id="loginPIN" maxlength="4" required class="w-full border p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 text-center tracking-[0.5em] pr-10">
+                        <i class="fas fa-eye absolute right-3 top-3.5 cursor-pointer text-gray-400 hover:text-blue-600" onclick="togglePinVisibility('loginPIN', this)"></i>
+                    </div>
+                </div>
+                <div class="flex items-start mt-2">
+                    <input type="checkbox" id="termsCheck" class="mt-1 mr-2 w-4 h-4" required>
+                    <label class="text-xs text-gray-600">I agree to the <span class="text-blue-600 font-bold cursor-pointer hover:underline" onclick="toggleModal('termsModal', true)">Terms & Conditions</span></label>
+                </div>
+                
+                <div class="cf-turnstile flex justify-center pt-2" data-sitekey="0x4AAAAAAC8dLx4XUBIti3p6" data-callback="onTurnstileSuccess"></div>
+
+                <button type="submit" id="loginBtn" disabled class="w-full bg-gray-400 text-white font-bold p-3 rounded-lg cursor-not-allowed transition shadow mt-2">
+                    <i class="fas fa-spinner fa-spin mr-2"></i> Loading Security...
+                </button>
+            </form>
+            <div class="mt-6 text-center border-t pt-4">
+                <button onclick="toggleRegister(true)" class="text-sm font-bold text-blue-600 hover:text-blue-800 hover:underline">New Student? Register Here</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- REGISTER SCREEN (STUDENTS ONLY) -->
+    <div id="registerScreen" class="fixed inset-0 bg-blue-900 z-[250] hidden flex-col items-center justify-center p-4">
+        <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-2xl w-full max-w-lg max-h-[95vh] flex flex-col">
+            <div class="text-center mb-4 shrink-0">
+                <h1 class="text-2xl font-bold text-gray-800">Registration</h1>
+                <p class="text-sm text-gray-500">Create your portal account</p>
+            </div>
+            <div class="overflow-y-auto flex-1 pr-2">
+                <form id="registerForm" class="space-y-4" onsubmit="event.preventDefault(); processRegistration();">
+                    <div id="regErrorMsg" class="bg-red-50 text-red-600 p-3 rounded-lg text-sm font-bold text-center hidden"></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div><label class="block text-xs font-bold text-gray-600 uppercase mb-1">Student Number</label><input type="text" id="regStudentNo" placeholder="e.g. 26-1234" maxlength="7" required class="w-full border p-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50"></div>
+                        <div><label class="block text-xs font-bold text-gray-600 uppercase mb-1">Full Name</label><input type="text" id="regName" placeholder="Last Name, First Name" required class="w-full border p-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50"></div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Email Address</label>
+                        <input type="email" id="regEmail" placeholder="student@gmail.com" pattern=".*@gmail\.com$" title="Must be a @gmail.com email address" required class="w-full border p-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div><label class="block text-xs font-bold text-gray-600 uppercase mb-1">Course</label><input type="text" id="regCourse" placeholder="e.g. FM, MM, HRDM" required class="w-full border p-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50"></div>
+                        <div><label class="block text-xs font-bold text-gray-600 uppercase mb-1">Year & Section</label><input type="text" id="regYrSec" placeholder="e.g. 1-01" pattern="[1-5]-[0-9]{2}" title="Format must be Year-Section (e.g. 1-01)" required class="w-full border p-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50"></div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Profile Picture (Optional)</label>
+                        <div class="flex flex-col sm:flex-row items-center gap-4">
+                            <img id="regAvatarPreview" src="https://ui-avatars.com/api/?name=Student&background=f8fafc&color=cbd5e1" class="w-16 h-16 rounded-full border-2 border-blue-200 object-cover shadow-sm bg-white shrink-0">
+                            <div class="flex-1 flex w-full gap-2">
+                                <input type="file" id="regAvatarInput" accept="image/*" class="hidden">
+                                <button type="button" onclick="document.getElementById('regAvatarInput').click()" class="flex-1 bg-gray-100 text-gray-700 p-2 rounded-lg text-sm font-bold hover:bg-gray-200 border border-gray-300 transition shadow-sm"><i class="fas fa-folder-open mr-1"></i> Upload File</button>
+                                <button type="button" onclick="openAvatarCamera('regAvatarPreview')" class="flex-1 bg-blue-50 text-blue-700 p-2 rounded-lg text-sm font-bold hover:bg-blue-100 border border-blue-200 transition shadow-sm"><i class="fas fa-camera mr-1"></i> Take Photo</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="pt-4 border-t mt-4 space-y-2">
+                        <button type="submit" id="regSubmitBtn" class="w-full bg-green-600 text-white font-bold p-3 rounded-lg hover:bg-green-700 transition shadow">Register Account</button>
+                        <button type="button" onclick="toggleRegister(false)" class="w-full bg-gray-100 text-gray-600 font-bold p-3 rounded-lg hover:bg-gray-200 transition">Cancel & Go to Login</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- STUDENT DASHBOARD WRAPPER -->
+    <!-- ========================================================= -->
+    <div id="dashboardWrapper" class="flex flex-col h-screen hidden">
+        <nav class="bg-blue-800 text-white p-4 flex items-center justify-between shadow-md z-[600] relative flex-shrink-0">
+            <div class="flex items-center space-x-4">
+                <button onclick="toggleSidebar()" class="text-2xl focus:outline-none hover:text-blue-200 transition"><i class="fas fa-bars"></i></button>
+            </div>
+            <div class="flex items-center space-x-4">
+                <div class="relative cursor-pointer mt-1 mr-2" onclick="toggleModal('notificationsModal', true)">
+                    <i class="fas fa-bell text-blue-200 hover:text-white text-xl transition"></i>
+                    <span id="notifBadge" class="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] font-bold h-4 w-4 rounded-full flex items-center justify-center hidden shadow-sm border border-red-600">0</span>
+                </div>
+                <div class="flex items-center space-x-2 border-l border-blue-700 pl-4">
+                    <span id="navUserName" class="text-sm font-medium text-blue-100"></span>
+                    <img id="navAvatar" onclick="showPanel('settingsPanel')" src="" class="w-8 h-8 rounded-full border-2 border-blue-400 object-cover bg-white shadow-sm cursor-pointer hover:ring-2 hover:ring-white transition">
+                </div>
+            </div>
+        </nav>
+
+        <div id="sidebar" class="fixed inset-y-0 left-0 w-64 bg-white shadow-2xl transform -translate-x-full transition-transform duration-300 z-[610] pt-20 flex flex-col justify-between">
+            <div class="flex flex-col p-4 space-y-2">
+                <div class="mb-4 px-3 border-b pb-4">
+                    <p class="text-xs text-gray-500 font-bold uppercase">Logged in as:</p>
+                    <p id="sideStudentName" class="text-sm font-bold text-slate-800"></p>
+                    <p id="sideStudentNo" class="text-xs font-medium text-gray-500 mt-0.5"></p>
+                </div>
+                <button onclick="showPanel('examsPanel'); toggleSidebar()" class="w-full text-left p-3 rounded-lg hover:bg-blue-50 text-blue-900 font-medium transition border border-transparent hover:border-blue-100"><i class="fas fa-pen-to-square w-6 text-center text-blue-600"></i> Quizzes</button>
+                <button onclick="showPanel('libraryPanel'); toggleSidebar()" class="w-full text-left p-3 rounded-lg hover:bg-blue-50 text-blue-900 font-medium transition border border-transparent hover:border-blue-100"><i class="fas fa-folder-open w-6 text-center text-blue-600"></i> Library</button>
+                <button onclick="showPanel('projectsPanel'); toggleSidebar()" class="w-full text-left p-3 rounded-lg hover:bg-blue-50 text-blue-900 font-medium transition border border-transparent hover:border-blue-100"><i class="fas fa-project-diagram w-6 text-center text-blue-600"></i> Projects</button>
+                <button onclick="showPanel('gradesPanel'); toggleSidebar()" class="w-full text-left p-3 rounded-lg hover:bg-blue-50 text-blue-900 font-medium transition border border-transparent hover:border-blue-100"><i class="fas fa-chart-bar w-6 text-center text-blue-600"></i> Grades</button>
+                <hr class="my-2 border-gray-100">
+                <button onclick="showPanel('settingsPanel'); toggleSidebar()" class="w-full text-left p-3 rounded-lg hover:bg-gray-50 text-gray-700 font-medium transition"><i class="fas fa-user-cog w-6 text-center text-gray-500"></i> Profile Settings</button>
+            </div>
+            <div class="p-4 border-t">
+                <button onclick="logoutUser()" class="w-full bg-red-50 text-red-600 p-3 rounded-lg hover:bg-red-100 font-bold transition text-sm"><i class="fas fa-sign-out-alt mr-2"></i> Log Out</button>
+            </div>
+        </div>
+        <div id="sidebarOverlay" onclick="toggleSidebar()" class="fixed inset-0 bg-gray-900 bg-opacity-50 hidden z-[605] transition-opacity"></div>
+
+        <main class="flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6 w-full relative">
+            
+            <!-- STUDENT PANELS -->
+            <div id="welcomePanel" class="h-full flex flex-col items-center justify-center text-gray-400 py-10">
+                <img id="welcomeAvatar" src="" class="w-24 h-24 rounded-full mb-4 shadow-md border-4 border-white object-cover bg-white">
+                <h2 class="text-2xl font-bold text-gray-600 mb-2 text-center">Welcome, <span id="welcomeName"></span>!</h2>
+                <p class="text-lg text-center">Open the menu (☰) to access your dashboard.</p>
+            </div>
+
+            <div id="settingsPanel" class="hidden max-w-lg mx-auto pb-20">
+                <div class="mb-6 border-b pb-4">
+                    <h2 class="text-xl sm:text-2xl font-bold text-gray-800"><i class="fas fa-user-cog text-gray-600 mr-2"></i>Profile Settings</h2>
+                    <p class="text-sm text-gray-500 mt-1">Update your PIN or profile picture.</p>
+                </div>
+                <form id="settingsForm" class="bg-white p-6 rounded-xl shadow-sm border space-y-6" onsubmit="event.preventDefault(); processSettingsUpdate();">
+                    <div id="settingsMsg" class="hidden p-3 rounded-lg text-sm font-bold text-center"></div>
+                    <div class="space-y-4 border-b pb-6">
+                        <h3 class="font-bold text-gray-700">Change PIN</h3>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 uppercase mb-1">New PIN (4 Digits)</label>
+                            <div class="relative">
+                                <input type="password" id="setNewPIN" maxlength="4" placeholder="Leave blank to keep current" class="w-full border p-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 text-center tracking-widest pr-10">
+                                <i class="fas fa-eye absolute right-3 top-2.5 cursor-pointer text-gray-400 hover:text-blue-600" onclick="togglePinVisibility('setNewPIN', this)"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="space-y-4">
+                        <h3 class="font-bold text-gray-700">Change Profile Picture</h3>
+                        <div class="flex flex-col sm:flex-row items-center gap-4">
+                            <img id="setAvatarPreview" src="" class="w-16 h-16 rounded-full border border-gray-200 object-cover shadow-sm bg-gray-100 shrink-0">
+                            <div class="flex-1 flex w-full gap-2">
+                                <input type="file" id="setAvatarInput" accept="image/*" class="hidden">
+                                <button type="button" onclick="document.getElementById('setAvatarInput').click()" class="flex-1 bg-gray-100 text-gray-700 p-2 rounded-lg text-sm font-bold hover:bg-gray-200 border border-gray-300 transition shadow-sm"><i class="fas fa-folder-open mr-1"></i> Upload File</button>
+                                <button type="button" onclick="openAvatarCamera('setAvatarPreview')" class="flex-1 bg-blue-50 text-blue-700 p-2 rounded-lg text-sm font-bold hover:bg-blue-100 border border-blue-200 transition shadow-sm"><i class="fas fa-camera mr-1"></i> Take Photo</button>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="submit" id="settingsBtn" class="w-full bg-blue-600 text-white font-bold p-3 rounded-lg hover:bg-blue-700 transition shadow mt-4">Save Changes</button>
+                    <button type="button" onclick="logoutUser()" class="w-full bg-red-50 text-red-600 font-bold p-3 rounded-lg hover:bg-red-100 border border-red-200 transition shadow mt-3"><i class="fas fa-sign-out-alt mr-2"></i> Secure Log Out</button>
+                </form>
+            </div>
+
+            <div id="examsPanel" class="hidden max-w-4xl mx-auto pb-20">
+                <div class="flex justify-between items-center mb-6 border-b pb-4 gap-2">
+                    <div><h2 class="text-xl sm:text-2xl font-bold text-gray-800"><i class="fas fa-pen-to-square text-blue-600 mr-2"></i>Available Quizzes</h2><p class="text-sm text-gray-500 mt-1">Select a quiz to begin. Camera verification is required.</p></div>
+                    <button id="refreshExamsBtn" onclick="refreshExams()" class="bg-blue-50 text-blue-600 px-3 py-2 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm font-bold hover:bg-blue-100 transition border border-blue-200 whitespace-nowrap"><i class="fas fa-sync-alt mr-1"></i> Refresh</button>
+                </div>
+                <div id="examSelectionError" class="bg-red-50 text-red-600 p-3 rounded-lg text-sm font-bold text-center hidden mb-4"></div>
+                <div id="examList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+
+            <div id="libraryPanel" class="hidden max-w-4xl mx-auto pb-20">
+                <div class="mb-6 border-b pb-4"><h2 class="text-xl sm:text-2xl font-bold text-gray-800"><i class="fas fa-folder-open text-blue-600 mr-2"></i>Educational Library</h2><p class="text-sm text-gray-500 mt-1">Access your course materials.</p></div>
+                <div id="libraryList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+
+            <div id="projectsPanel" class="hidden max-w-5xl mx-auto pb-20">
+                <div class="flex justify-between items-center mb-6 border-b pb-4 gap-2">
+                    <div><h2 class="text-xl sm:text-2xl font-bold text-gray-800"><i class="fas fa-project-diagram text-blue-600 mr-2"></i>Projects & Capstones</h2><p class="text-sm text-gray-500 mt-1 hidden sm:block">Manage your group submissions and revisions.</p></div>
+                    <div class="flex gap-2">
+                        <button id="refreshProjectsBtn" onclick="refreshProjects()" class="bg-blue-50 text-blue-600 px-3 py-2 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm font-bold hover:bg-blue-100 transition border border-blue-200 whitespace-nowrap"><i class="fas fa-sync-alt mr-1"></i> Refresh</button>
+                        <button onclick="openNewProjectModal()" class="bg-blue-600 text-white px-3 py-2 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm font-bold hover:bg-blue-700 transition shadow whitespace-nowrap"><i class="fas fa-plus mr-1"></i> New</button>
+                    </div>
+                </div>
+                
+                <!-- DYNAMIC TEMPLATES CONTAINER -->
+                <div id="projectTemplatesContainer" class="mb-6 space-y-3 empty:hidden">
+                    <!-- Rendered via JS based on Student Enrollment -->
+                </div>
+
+                <div id="peerEvalContainer" class="hidden mb-8 bg-yellow-50 border border-yellow-200 rounded-xl p-5 shadow-sm">
+                    <h3 class="font-bold text-yellow-800 text-lg mb-1"><i class="fas fa-star mr-2"></i>Pending Groupmate Evaluations</h3>
+                    <p class="text-sm text-yellow-700 mb-4">Rate your group members' contributions (1-10). 10 being the highest</p>
+                    <div id="peerEvalList" class="space-y-3 mb-4"></div>
+                    <button onclick="submitPeerEvals()" class="bg-yellow-600 text-white px-4 py-2 rounded-lg font-bold shadow hover:bg-yellow-700 transition">Submit Evaluations</button>
+                </div>
+                <div id="projectListContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+            
+            <div id="gradesPanel" class="hidden max-w-5xl mx-auto pb-20">
+                <div class="flex justify-between items-center mb-6 border-b pb-4 gap-2">
+                    <div><h2 class="text-xl sm:text-2xl font-bold text-gray-800"><i class="fas fa-chart-bar text-blue-600 mr-2"></i>Grade Report</h2><p class="text-xs text-gray-500 mt-1 hidden sm:block">Computation: Major Exams (40%), Quizzes (25%), Participation (20%), Attendance (10%), Conduct (5%).</p></div>
+                    <button id="refreshGradesBtn" onclick="refreshGrades()" class="bg-blue-50 text-blue-600 px-3 py-2 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm font-bold hover:bg-blue-100 transition border border-blue-200 whitespace-nowrap"><i class="fas fa-sync-alt mr-1"></i> Refresh</button>
+                </div>
+                <div id="gradesWrapper" class="space-y-6"></div>
+            </div>
+
+            <footer class="mt-12 pb-24 text-center w-full">
+                <div class="border-t pt-6">
+                    <p class="text-xs font-bold text-gray-400 tracking-wider uppercase">© 2026 Student Portal</p>
+                    <p class="text-[10px] text-gray-300 mt-1">Online Academic Environment</p>
+                </div>
+            </footer>
+        </main>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- LECTURER DASHBOARD WRAPPER -->
+    <!-- ========================================================= -->
+    <div id="lecturerDashboardWrapper" class="flex flex-col h-screen hidden bg-gray-100">
+        
+        <!-- LECTURER NAVBAR -->
+        <nav class="bg-slate-900 text-white p-4 flex items-center justify-between shadow-md z-[600] relative flex-shrink-0">
+            <div class="flex items-center space-x-4">
+                <button onclick="toggleLecSidebar()" class="text-2xl focus:outline-none hover:text-blue-300 transition"><i class="fas fa-bars"></i></button>
+                <span class="font-black tracking-widest text-lg hidden sm:inline"><i class="fas fa-chalkboard-teacher text-blue-400 mr-2"></i>LECTURER PORTAL</span>
+            </div>
+            <div class="flex items-center">
+                <span id="navLecName" class="text-sm font-bold text-gray-300"></span>
+            </div>
+        </nav>
+
+        <!-- LECTURER SIDEBAR -->
+        <div id="lecSidebar" class="fixed inset-y-0 left-0 w-64 bg-slate-900 shadow-2xl transform -translate-x-full transition-transform duration-300 z-[610] pt-20 flex flex-col justify-between">
+            <div class="flex flex-col p-4 space-y-2">
+                <div class="mb-4 px-3 border-b border-slate-700 pb-4">
+                    <p class="text-xs text-slate-500 font-bold uppercase">Lecturer:</p>
+                    <p id="sideLecName" class="text-sm font-bold text-white mt-1"></p>
+                    <p id="sideLecNo" class="text-xs font-medium text-slate-400 mt-0.5"></p>
+                </div>
+                
+                <!-- GLOBAL TERM SETTINGS (Inside the Sidebar) -->
+                <div class="px-2 mb-6 mt-4">
+                    <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Active Term</label>
+                    <div class="flex gap-2">
+                        <select id="globalLecAY" onchange="handleTermChange()" class="w-1/2 bg-slate-800 text-white border border-slate-700 p-2 rounded text-xs font-bold outline-none focus:border-blue-500 transition">
+                            <option value="2025-2026">2025-2026</option>
+                            <option value="2026-2027">2026-2027</option>
+                        </select>
+                        <select id="globalLecSem" onchange="handleTermChange()" class="w-1/2 bg-slate-800 text-white border border-slate-700 p-2 rounded text-xs font-bold outline-none focus:border-blue-500 transition">
+                            <option value="1st">1st</option>
+                            <option value="2nd">2nd</option>
+                            <option value="3rd">3rd</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button onclick="showLecPanel('lecQuizzesPanel'); toggleLecSidebar()" class="w-full text-left p-3 rounded-lg hover:bg-slate-800 text-blue-100 font-medium transition border border-transparent hover:border-slate-600"><i class="fas fa-file-alt w-6 text-center text-blue-400"></i> Quizzes</button>
+                <button onclick="showLecPanel('lecGradesPanel'); toggleLecSidebar()" class="w-full text-left p-3 rounded-lg hover:bg-slate-800 text-blue-100 font-medium transition border border-transparent hover:border-slate-600"><i class="fas fa-chart-line w-6 text-center text-blue-400"></i> Grades</button>
+                <button onclick="showLecPanel('lecExceptionsPanel'); toggleLecSidebar()" class="w-full text-left p-3 rounded-lg hover:bg-slate-800 text-blue-100 font-medium transition border border-transparent hover:border-slate-600"><i class="fas fa-user-shield w-6 text-center text-red-400"></i> Exceptions</button>
+                <button onclick="showLecPanel('lecProjectsPanel'); toggleLecSidebar()" class="w-full text-left p-3 rounded-lg hover:bg-slate-800 text-blue-100 font-medium transition border border-transparent hover:border-slate-600"><i class="fas fa-project-diagram w-6 text-center text-blue-400"></i> Projects</button>
+            </div>
+            <div class="p-4 border-t border-slate-800">
+                <button onclick="logoutUser()" class="w-full bg-slate-800 text-red-400 p-3 rounded-lg hover:bg-red-900 hover:text-white font-bold transition text-sm border border-slate-700"><i class="fas fa-sign-out-alt mr-2"></i> Log Out</button>
+            </div>
+        </div>
+        <div id="lecSidebarOverlay" onclick="toggleLecSidebar()" class="fixed inset-0 bg-black bg-opacity-50 hidden z-[605] transition-opacity"></div>
+
+        <!-- LECTURER MAIN PANELS -->
+        <main class="flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6 w-full relative max-w-6xl mx-auto">
+            
+            <!-- LECTURER QUIZZES PANEL -->
+            <div id="lecQuizzesPanel" class="block pb-20">
+                <div class="flex justify-between items-end sm:items-center mb-6 border-b border-gray-300 pb-4 gap-2">
+                    <div>
+                        <h2 class="text-xl sm:text-2xl font-bold text-slate-800"><i class="fas fa-file-alt text-blue-600 mr-2"></i>Quiz Management</h2>
+                        <p class="text-xs sm:text-sm text-gray-500 mt-1">Manage schedules for your assigned subjects.</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button id="refreshLecQuizBtn" onclick="refreshLecQuizzes()" class="bg-blue-50 text-blue-600 px-3 py-2 rounded-lg text-sm font-bold shadow-sm hover:bg-blue-100 transition border border-blue-200 whitespace-nowrap"><i class="fas fa-sync-alt"></i><span class="hidden sm:inline ml-2">Refresh</span></button>
+                        <button onclick="openUploadQuizModal()" class="bg-green-600 text-white px-3 py-2 sm:px-4 sm:py-2 rounded-lg text-sm font-bold shadow hover:bg-green-700 transition whitespace-nowrap"><i class="fas fa-upload mr-1 sm:mr-2"></i><span class="hidden sm:inline">Upload New Quiz</span></button>
+                    </div>
+                </div>
+                <div id="lecQuizList" class="space-y-3">
+                    <!-- JS Rendered -->
+                </div>
+            </div>
+
+            <!-- LECTURER GRADES PANEL -->
+            <div id="lecGradesPanel" class="hidden pb-20">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 border-b border-gray-300 pb-4 gap-4">
+                    <div>
+                        <h2 class="text-xl sm:text-2xl font-bold text-slate-800"><i class="fas fa-chart-line text-blue-600 mr-2"></i>Grade Reports</h2>
+                        <p class="text-xs sm:text-sm text-gray-500 mt-1">Aggregated results. Click on any student to view detailed breakdown.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2 w-full md:w-auto">
+                        <select id="filterSubject" onchange="renderGrades()" class="border p-2 rounded-lg text-xs bg-white outline-none font-bold text-gray-600 shadow-sm flex-1 md:flex-none"><option value="ALL">All Subjects</option></select>
+                        <select id="filterSection" onchange="renderGrades()" class="border p-2 rounded-lg text-xs bg-white outline-none font-bold text-gray-600 shadow-sm flex-1 md:flex-none"><option value="ALL">All Sections</option></select>
+                        <select id="sortGrade" onchange="renderGrades()" class="border p-2 rounded-lg text-xs bg-white outline-none font-bold text-blue-800 shadow-sm flex-1 md:flex-none">
+                            <option value="name_asc">Sort: Name (A-Z)</option>
+                            <option value="name_desc">Sort: Name (Z-A)</option>
+                            <option value="grade_desc">Sort: Grade (High to Low)</option>
+                            <option value="grade_asc">Sort: Grade (Low to High)</option>
+                        </select>
+                        <button onclick="loadGradeReport()" class="bg-blue-50 text-blue-600 px-3 py-2 rounded-lg text-xs font-bold shadow-sm hover:bg-blue-100 transition border border-blue-200"><i class="fas fa-sync-alt"></i></button>
+                    </div>
+                </div>
+                <div id="lecGradesList" class="space-y-3">
+                    <!-- JS Rendered -->
+                </div>
+            </div>
+
+            <!-- LECTURER EXCEPTIONS PANEL -->
+            <div id="lecExceptionsPanel" class="hidden pb-20">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 border-b border-gray-300 pb-4 gap-4">
+                    <div>
+                        <h2 class="text-xl sm:text-2xl font-bold text-slate-800"><i class="fas fa-user-shield text-red-600 mr-2"></i>Exception Reports</h2>
+                        <p class="text-xs sm:text-sm text-gray-500 mt-1">Review missing schedules and active student violations.</p>
+                    </div>
+                    <button onclick="loadExceptionReport()" class="bg-red-50 text-red-600 px-3 py-2 rounded-lg text-sm font-bold shadow-sm hover:bg-red-100 transition border border-red-200 whitespace-nowrap"><i class="fas fa-sync-alt"></i><span class="hidden sm:inline ml-2">Refresh</span></button>
+                </div>
+                
+                <!-- EXCEPTION FILTERS -->
+                <div class="grid grid-cols-2 md:grid-cols-5 gap-2 mb-6">
+                    <select id="exFilterTerm" onchange="renderExceptions()" class="border p-2 rounded-lg text-xs bg-white outline-none font-bold text-gray-600 shadow-sm"><option value="ALL">All Terms</option></select>
+                    <select id="exFilterSection" onchange="renderExceptions()" class="border p-2 rounded-lg text-xs bg-white outline-none font-bold text-gray-600 shadow-sm"><option value="ALL">All Sections</option></select>
+                    <select id="exFilterQuiz" onchange="renderExceptions()" class="border p-2 rounded-lg text-xs bg-white outline-none font-bold text-gray-600 shadow-sm"><option value="ALL">All Quizzes</option></select>
+                    <select id="exFilterFlag" onchange="renderExceptions()" class="border p-2 rounded-lg text-xs bg-white outline-none font-bold text-gray-600 shadow-sm"><option value="ALL">All Flags</option></select>
+                    <select id="exSort" onchange="renderExceptions()" class="border p-2 rounded-lg text-xs bg-blue-50 outline-none font-bold text-blue-800 border-blue-200 shadow-sm col-span-2 md:col-span-1">
+                        <option value="name_asc">Sort: Name (A-Z)</option>
+                        <option value="sno_asc">Sort: Student No</option>
+                    </select>
+                </div>
+
+                <div id="lecExceptionsList" class="space-y-3">
+                    <!-- JS Rendered -->
+                </div>
+            </div>
+            
+            <!-- LECTURER: RESOLVE EXCEPTION MODAL -->
+            <div id="resolveExceptionModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden z-[900] items-center justify-center p-4">
+                <div class="bg-white rounded-xl w-full max-w-md shadow-2xl flex flex-col">
+                    <div class="p-4 border-b flex justify-between items-center bg-red-50 rounded-t-xl shrink-0">
+                        <h3 class="font-bold text-lg text-red-800"><i class="fas fa-tools mr-2"></i>Resolve Exception</h3>
+                        <button onclick="toggleModal('resolveExceptionModal', false)" class="text-red-400 hover:text-red-800 transition"><i class="fas fa-times text-2xl"></i></button>
+                    </div>
+                    <div class="p-6">
+                        <p class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">Target Assessment</p>
+                        <p id="resolveQuizName" class="font-bold text-slate-800 mb-6 border-b pb-2"></p>
+                        
+                        <form id="resolveForm" class="space-y-4" onsubmit="event.preventDefault(); submitResolution();">
+                            <input type="hidden" id="resolveId">
+                            
+                            <div><label class="block text-xs font-bold text-gray-600 uppercase mb-1">Student / Target</label><input type="text" id="resolveTarget" required class="w-full border p-2 rounded outline-none bg-gray-50 font-black text-blue-900 tracking-wider"></div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div><label class="block text-xs font-bold text-gray-600 uppercase mb-1">New Start Time</label><input type="datetime-local" id="resolveStart" required class="w-full border p-2 rounded outline-none text-sm bg-gray-50"></div>
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Duration</label>
+                                    <div class="relative">
+                                        <input type="number" id="resolveDuration" required class="w-full border p-2 rounded outline-none text-sm bg-gray-50 pr-12">
+                                        <span class="absolute right-3 top-2 text-xs text-gray-400 font-bold">MINS</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-600 uppercase mb-1">New Status</label>
+                                <select id="resolveStatus" required class="w-full border p-2 rounded outline-none bg-gray-50 font-bold">
+                                    <option value="OPEN">OPEN</option>
+                                    <option value="RETAKE">RETAKE</option>
+                                    <option value="MISSED">MISSED</option>
+                                    <option value="ABANDONED">ABANDONED</option>
+                                    <option value="ERROR">ERROR</option>
+                                    <option value="VIOLATION">VIOLATION</option>
+                                    <option value="ABSENT">ABSENT</option>
+                                    <option value="CLOSED">CLOSED</option>
+                                </select>
+                            </div>
+                            <div class="pt-4 mt-2">
+                                <button type="submit" id="resolveSubmitBtn" class="w-full bg-red-600 text-white font-bold p-3 rounded-lg hover:bg-red-700 transition shadow">Save Resolution</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PROJECTS PANEL -->
+            <div id="lecProjectsPanel" class="hidden space-y-6">
+                <div class="flex justify-between items-end bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <div>
+                        <h2 class="text-2xl font-black text-slate-800 tracking-tight">Projects Workspace</h2>
+                        <p class="text-sm text-gray-500 font-medium">Review, access drives, and grade submitted projects.</p>
+                    </div>
+                </div>
+
+                <!-- Project Filters -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Filter by Section</label>
+                        <select id="projFilterSection" onchange="window.renderProjects()" class="w-full p-2 border rounded bg-gray-50 text-sm font-bold"></select>
+                    </div>
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Filter by Term</label>
+                        <select id="projFilterTerm" onchange="window.renderProjects()" class="w-full p-2 border rounded bg-gray-50 text-sm font-bold">
+                            <option value="ALL">All Terms</option>
+                            <option value="midterm">Midterm</option>
+                            <option value="finals">Finals</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Table Container -->
+                <div id="lecProjectsList" class="bg-white rounded-xl shadow-sm border overflow-hidden">
+                    <!-- JS injects table here -->
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- GLOBAL OVERLAYS, MODALS & INTERFACES -->
+    <!-- ========================================================= -->
+    
+    <!-- EXAM INTERFACE -->
+    <div id="examInterface" class="fixed inset-0 bg-gray-50 z-[700] hidden flex-col overflow-hidden">
+        <div class="bg-white shadow-sm border-b px-4 py-3 flex justify-between items-center z-10">
+            <div><h2 id="examTitleDisplay" class="font-bold text-blue-600 text-sm sm:text-lg uppercase">QUIZ</h2><p id="pageIndicator" class="text-xs text-gray-500">Page 1</p></div>
+            <div id="timer" class="bg-red-500 text-white font-bold px-3 py-1.5 rounded-full text-sm">00:00</div>
+        </div>
+        <div class="bg-white border-b px-4 py-2 flex gap-2 overflow-x-auto z-10 justify-center">
+            <button id="prevBtn" onclick="changeExamPage(-1)" class="bg-slate-200 text-slate-700 px-4 py-2 rounded font-bold text-sm hidden">❮ Prev</button>
+            <button id="nextBtn" onclick="changeExamPage(1)" class="bg-slate-200 text-slate-700 px-4 py-2 rounded font-bold text-sm hidden">Next ❯</button>
+            <button id="submitBtn" onclick="toggleModal('submitModal', true)" class="bg-green-600 text-white px-6 py-2 rounded font-bold text-sm hidden">Submit Quiz</button>
+        </div>
+        <div class="flex-1 overflow-y-auto p-4 sm:p-8"><div id="quizArea" class="max-w-3xl mx-auto space-y-6 pb-32"></div></div>
+    </div>
+
+    <!-- VIEWER INTERFACE -->
+    <div id="viewerInterface" class="fixed inset-0 bg-gray-50 z-[700] hidden flex-col overflow-hidden">
+        <div class="bg-white shadow-sm border-b px-4 py-3 flex justify-between items-center z-10">
+            <div><h2 id="bookTitleDisplay" class="font-bold text-blue-600 text-sm sm:text-lg uppercase">READER</h2><p id="viewerUserDisplay" class="text-xs text-gray-500">Student</p></div>
+            <div class="flex gap-2">
+                <select id="viewMode" onchange="toggleViewMode()" class="border rounded px-2 py-1 text-sm bg-gray-50 outline-none"><option value="continuous">Scroll</option><option value="pagination">Pages</option></select>
+                <button onclick="exitViewer()" class="bg-red-500 text-white px-3 py-1.5 rounded font-bold text-sm">Exit</button>
+            </div>
+        </div>
+        <div class="flex-1 overflow-y-auto p-4 relative" id="viewerContentArea"></div>
+        <div id="viewerFooter" class="bg-white border-t p-3 flex justify-center items-center gap-4 hidden z-10">
+            <button id="vPrevBtn" onclick="changeViewerPage(-1)" class="bg-slate-800 text-white px-4 py-2 rounded font-bold text-sm disabled:opacity-50 disabled:bg-slate-400">❮ Prev</button>
+            <span id="vPageText" class="font-bold text-gray-700 text-sm">Page 1</span>
+            <button id="vNextBtn" onclick="changeViewerPage(1)" class="bg-slate-800 text-white px-4 py-2 rounded font-bold text-sm disabled:opacity-50 disabled:bg-slate-400">Next ❯</button>
+        </div>
+    </div>
+
+    <!-- STANDARD MODALS -->
+    <!-- FIX: loadingOverlay z-index increased to 9999 so it covers ALL other modals -->
+    <div id="loadingOverlay" class="fixed inset-0 bg-slate-900 bg-opacity-95 z-[9999] hidden flex-col items-center justify-center"><div class="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-blue-500 mb-4"></div><h2 id="loadingText" class="text-white font-bold text-xl tracking-wider text-center">Processing...</h2></div>
+    <div id="resultScreen" class="fixed inset-0 bg-gray-50 z-[800] hidden flex-col items-center justify-center p-4"><div class="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md text-center" id="resultCard"></div><button onclick="returnToDashboard()" class="mt-6 bg-blue-600 text-white px-6 py-3 rounded-lg font-bold shadow hover:bg-blue-700 transition">Return to Dashboard</button></div>
+    <div id="termsModal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[900] items-center justify-center p-4"><div class="bg-white rounded-xl w-full max-w-md shadow-2xl flex flex-col max-h-[80vh]"><div class="p-4 border-b"><h3 class="font-bold text-lg text-slate-800">Terms and Conditions</h3></div><div class="p-4 overflow-y-auto text-sm text-gray-600 space-y-3"><p><b class="text-blue-600">1. Camera Capture:</b> By proceeding, you consent to media capture for strict identity verification.</p><p><b class="text-blue-600">2. Anti-Cheating:</b> Switching tabs, minimizing the browser, or leaving the page will result in an automatic <b>FORCE SUBMISSION</b>.</p><p><b class="text-blue-600">3. Time Limit:</b> Once the timer hits zero, your progress will be saved automatically.</p><p><b class="text-blue-600">4. Copyright:</b> Content is strictly for academic use only. Screenshots are prohibited.</p></div><div class="p-4 border-t"><button onclick="toggleModal('termsModal', false)" class="w-full bg-green-600 text-white font-bold p-3 rounded-lg hover:bg-green-700">I Understand</button></div></div></div>
+    <div id="gradeDetailsModal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[900] items-center justify-center p-4"><div class="bg-white rounded-xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[80vh]"><div class="p-4 border-b flex justify-between items-center"><h3 id="gradeDetailTitle" class="font-bold text-lg text-slate-800">Grade Details</h3><button onclick="toggleModal('gradeDetailsModal', false)" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times text-xl"></i></button></div><div id="gradeDetailContent" class="p-4 overflow-y-auto"></div></div></div>
+    
+    <!-- FIX: detailedBreakdownModal uses Tailwind z-[1050] to stay above gradeDetailsModal -->
+    <div id="detailedBreakdownModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-[1050]">
+        <div class="bg-gray-50 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh] border border-gray-200">
+            <!-- Modal Header -->
+            <div class="bg-white border-b p-4 flex justify-between items-center shadow-sm z-10">
+                <div>
+                    <h2 id="detailedBreakdownTitle" class="font-black text-xl text-slate-800">Term Details</h2>
+                    <p class="text-xs text-blue-600 font-bold uppercase tracking-widest mt-1">Live Database Fetch</p>
+                </div>
+                <button onclick="toggleModal('detailedBreakdownModal', false)" class="text-gray-400 hover:text-red-500 bg-gray-100 hover:bg-red-50 h-8 w-8 rounded-full flex items-center justify-center transition">
+                    <i class="fas fa-times text-lg"></i>
+                </button>
+            </div>
+            
+            <!-- Modal Content (Injected by JS) -->
+            <div id="detailedBreakdownContent" class="p-5 overflow-y-auto">
+                <!-- Content will be injected here -->
+            </div>
+            
+            <!-- Modal Footer -->
+            <div class="bg-white border-t p-4 flex justify-end">
+                 <button onclick="toggleModal('detailedBreakdownModal', false)" class="bg-gray-200 text-slate-700 font-bold px-6 py-2.5 rounded-lg hover:bg-gray-300 transition shadow-sm text-sm">Close Logs</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="quizReviewModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden z-[900] items-center justify-center p-4"><div class="bg-white rounded-xl w-full max-w-2xl shadow-2xl flex flex-col h-[85vh]"><div class="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-xl shrink-0"><h3 id="quizReviewTitle" class="font-bold text-lg text-slate-800">Quiz Review</h3><button onclick="toggleModal('quizReviewModal', false)" class="text-gray-400 hover:text-red-600"><i class="fas fa-times text-2xl"></i></button></div><div id="quizReviewContent" class="p-6 overflow-y-auto space-y-4 bg-gray-50 flex-1"></div></div></div>
+    <div id="submitModal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[900] items-center justify-center p-4"><div class="bg-white rounded-xl w-full max-w-sm shadow-2xl p-6 text-center"><i class="fas fa-paper-plane text-4xl text-blue-500 mb-4"></i><h3 class="font-bold text-xl text-slate-800 mb-2">Ready to Submit?</h3><p class="text-sm text-gray-500 mb-6">You cannot change your answers after submitting.</p><div class="flex gap-3"><button onclick="toggleModal('submitModal', false)" class="flex-1 bg-gray-200 text-gray-800 font-bold p-3 rounded-lg hover:bg-gray-300">Cancel</button><button onclick="proceedWithSubmit()" class="flex-1 bg-green-600 text-white font-bold p-3 rounded-lg hover:bg-green-700">Yes, Submit</button></div></div></div>
+    <div id="avatarCameraModal" class="fixed inset-0 bg-gray-900 bg-opacity-90 hidden z-[900] items-center justify-center p-4"><div class="bg-white rounded-xl w-full max-w-sm shadow-2xl p-4 text-center flex flex-col"><h3 class="font-bold text-lg text-slate-800 mb-2">Take Profile Picture</h3><div class="bg-slate-900 rounded-lg overflow-hidden relative mb-4 h-64 w-full flex items-center justify-center"><video id="avatarVideo" class="w-full h-full object-cover" autoplay playsinline></video></div><div class="flex gap-2"><button type="button" onclick="closeAvatarCamera()" class="flex-1 bg-gray-200 text-gray-800 font-bold p-3 rounded-lg hover:bg-gray-300 transition">Cancel</button><button type="button" onclick="snapAvatarCamera()" class="flex-1 bg-blue-600 text-white font-bold p-3 rounded-lg hover:bg-blue-700 transition"><i class="fas fa-camera mr-1"></i> Snap</button></div></div></div>
+    <div id="pinModal" class="fixed inset-0 bg-gray-900 bg-opacity-80 hidden z-[900] items-center justify-center p-4"><div class="bg-white rounded-xl w-full max-w-sm shadow-2xl p-6 text-center border-t-8 border-green-500"><i class="fas fa-check-circle text-5xl text-green-500 mb-4"></i><h3 class="font-bold text-2xl text-slate-800 mb-2">Registration Complete!</h3><p class="text-sm text-gray-600 mb-4">Your account has been created. Here is your auto-generated secure PIN:</p><div id="generatedPinDisplay" class="text-5xl font-black text-blue-600 tracking-widest mb-6 bg-blue-50 py-4 rounded-lg border border-blue-200">0000</div><p class="text-xs text-red-500 font-bold mb-6 uppercase"><i class="fas fa-exclamation-triangle mr-1"></i> Please write this down now! You will need it to log in.</p><button onclick="toggleModal('pinModal', false); toggleRegister(false);" class="w-full bg-blue-600 text-white font-bold p-3 rounded-lg hover:bg-blue-700">I have saved my PIN</button></div></div>
+    <div id="idleModal" class="fixed inset-0 bg-gray-900 bg-opacity-80 hidden z-[950] items-center justify-center p-4"><div class="bg-white rounded-xl w-full max-w-sm shadow-2xl p-6 text-center border-t-8 border-yellow-500"><i class="fas fa-clock text-5xl text-yellow-500 mb-4 animate-pulse"></i><h3 class="font-bold text-2xl text-slate-800 mb-2">Are you still awake?</h3><p class="text-sm text-gray-600 mb-4">You have been inactive for 3 minutes. Your session will be securely logged out to protect your account in <span id="idleCountdown" class="font-black text-red-600 text-lg">120</span> seconds.</p><button onclick="imAwake()" class="w-full bg-blue-600 text-white font-bold p-3 rounded-lg hover:bg-blue-700 transition shadow">I'm still here!</button></div></div>
+    <div id="forceLogoutModal" class="fixed inset-0 bg-gray-900 bg-opacity-90 hidden z-[999] items-center justify-center p-4"><div class="bg-white rounded-xl w-full max-w-sm shadow-2xl p-6 text-center border-t-8 border-red-600"><i class="fas fa-user-shield text-5xl text-red-600 mb-4 animate-bounce"></i><h3 class="font-bold text-2xl text-slate-800 mb-2">Session Terminated</h3><p class="text-sm text-gray-600 mb-6">A new login was detected on another device. To protect your account, this session has been forcefully logged out.</p><button onclick="acknowledgeForceLogout()" class="w-full bg-red-600 text-white font-bold p-3 rounded-lg hover:bg-red-700 transition shadow">Return to Login</button></div></div>
+
+    <!-- PROJECT SUBMISSION MODAL -->
+    <div id="projectSubmitModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden z-[900] items-center justify-center p-4">
+        <div class="bg-white rounded-xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[90vh]">
+            <div class="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-xl shrink-0">
+                <h3 id="projModalTitle" class="font-bold text-lg text-slate-800"><i class="fas fa-cloud-upload-alt text-blue-600 mr-2"></i>Upload Project Files</h3>
+                <button onclick="toggleModal('projectSubmitModal', false)" class="text-gray-400 hover:text-red-600"><i class="fas fa-times text-2xl"></i></button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1">
+                <form id="projectForm" onsubmit="event.preventDefault(); startSequentialUpload();" class="space-y-6">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-b pb-6">
+                        <div class="col-span-1 md:col-span-2">
+                            <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Project Title</label>
+                            <input type="text" id="projTitle" required placeholder="e.g. Final Marketing Plan" class="w-full border p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 transition-colors">
+                        </div>
+                        <div class="col-span-1 md:col-span-2 mt-4">
+                            <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Subject / Course Code</label>
+                            <select id="projSubject" required class="w-full border p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 transition-colors"></select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Term</label>
+                            <select id="projTerm" required class="w-full border p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 transition-colors"><option value="Midterm">Midterm</option><option value="Finals">Finals</option></select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Category</label>
+                            <select id="projCategory" required class="w-full border p-2.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 transition-colors"><option value="Project">Project</option><option value="Activity">Activity</option><option value="Quiz">Quiz (Alternative)</option><option value="Capstone">Capstone (Major Exam)</option></select>
+                        </div>
+                    </div>
+                    <div id="membersSection" class="border-b pb-6">
+                        <div class="flex justify-between items-end mb-2">
+                            <div>
+                                <h3 class="font-bold text-gray-700">Group Members</h3>
+                                <p class="text-xs text-gray-500">Add members from your section. You are automatically included.</p>
+                            </div>
+                            <button type="button" id="addMemberBtn" onclick="addMemberField()" class="bg-blue-50 text-blue-600 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-blue-100 transition border border-blue-200"><i class="fas fa-plus mr-1"></i> Add Member</button>
+                        </div>
+                        <div id="membersContainer" class="space-y-2"></div>
+                        <div id="revisionMemberMsg" class="hidden text-xs text-orange-600 italic bg-orange-50 p-2 rounded border border-orange-100 mt-2">Group members cannot be modified during a file revision.</div>
+                    </div>
+                    <div class="space-y-4">
+                        <h3 class="font-bold text-gray-800 border-b pb-2" id="fileRequirementText">Required Files (Max 50MB each)</h3>
+                        <div><label class="block text-xs font-black text-gray-700 uppercase mb-1">1. PDF DOCUMENT<span id="reqPdf" class="text-red-500 ml-1">*Required</span></label><input type="file" id="projPdf" accept=".pdf" class="w-full text-sm border p-2 rounded-lg bg-red-50 text-red-700 font-medium"></div>
+                        <div><label class="block text-xs font-black text-gray-700 uppercase mb-1">2. WORD DOCUMENT<span id="reqDoc" class="text-red-500 ml-1">*Required</span></label><input type="file" id="projDoc" accept=".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="w-full text-sm border p-2 rounded-lg bg-blue-50 text-blue-700 font-medium"></div>
+                        <div><label class="block text-xs font-black text-gray-700 uppercase mb-1">3. SLIDE PRESENTATION<span id="reqPpt" class="text-red-500 ml-1">*Required</span></label><input type="file" id="projPpt" accept=".ppt,.pptx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" class="w-full text-sm border p-2 rounded-lg bg-orange-50 text-orange-700 font-medium"></div>
+                    </div>
+                    <div id="uploadProgressArea" class="hidden mt-6 bg-gray-50 p-4 rounded-lg border border-gray-200">
+                        <div class="flex justify-between text-xs font-bold text-gray-600 mb-1"><span id="uploadStatusText">Initializing...</span><span id="uploadPercentage">0%</span></div>
+                        <div class="w-full bg-gray-200 rounded-full h-2.5"><div id="uploadProgressBar" class="bg-blue-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div></div>
+                    </div>
+                    <button type="submit" id="projSubmitBtn" class="w-full bg-green-600 text-white font-bold p-3 rounded-lg hover:bg-green-700 transition shadow mt-4"><i class="fas fa-cloud-upload-alt mr-2"></i> <span id="projSubmitText">Start Upload</span></button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- NOTIFICATIONS MODAL -->
+    <div id="notificationsModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden z-[900] items-center justify-center p-4">
+        <div class="bg-white rounded-xl w-full max-w-md shadow-2xl flex flex-col max-h-[85vh]">
+            <div class="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-xl shrink-0">
+                <h3 class="font-bold text-lg text-slate-800"><i class="fas fa-bell text-blue-600 mr-2"></i>Notifications</h3>
+                <button onclick="toggleModal('notificationsModal', false)" class="text-gray-400 hover:text-red-600"><i class="fas fa-times text-2xl"></i></button>
+            </div>
+            <div id="notificationsList" class="p-4 overflow-y-auto space-y-3 bg-white flex-1">
+                <!-- Rendered via JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- LECTURER: UPLOAD QUIZ MODAL -->
+    <div id="uploadQuizModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden z-[900] items-center justify-center p-4">
+        <div class="bg-white rounded-xl w-full max-w-md shadow-2xl flex flex-col">
+            <div class="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-xl shrink-0">
+                <h3 class="font-bold text-lg text-slate-800"><i class="fas fa-upload text-blue-600 mr-2"></i>Upload Quiz via CSV</h3>
+                <button onclick="toggleModal('uploadQuizModal', false)" class="text-gray-400 hover:text-red-600"><i class="fas fa-times text-2xl"></i></button>
+            </div>
+            <div class="p-6">
+                <form id="uploadQuizForm" class="space-y-4" onsubmit="event.preventDefault(); processQuizUpload();">
+                    <div><label class="block text-xs font-bold text-gray-600 uppercase mb-1">Quiz Title</label><input type="text" id="newQuizTitle" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50"></div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div><label class="block text-xs font-bold text-gray-600 uppercase mb-1">Subject</label><select id="newQuizSubject" required class="w-full border p-2 rounded outline-none bg-gray-50"></select></div>
+                        <div><label class="block text-xs font-bold text-gray-600 uppercase mb-1">Term</label><select id="newQuizTerm" required class="w-full border p-2 rounded outline-none bg-gray-50"><option>Midterm</option><option>Finals</option></select></div>
+                    </div>
+                    <div><label class="block text-xs font-bold text-gray-600 uppercase mb-1">Timer (Minutes)</label><input type="number" id="newQuizTimer" value="60" required class="w-full border p-2 rounded outline-none bg-gray-50"></div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-600 uppercase mb-1">CSV File (Excludes Header Row)</label>
+                        <input type="file" id="quizCsvFile" accept=".csv" required class="w-full border p-2 rounded bg-blue-50 text-blue-700 text-sm">
+                    </div>
+                    <button type="submit" id="uploadQuizBtn" class="w-full bg-green-600 text-white font-bold p-3 rounded hover:bg-green-700 transition mt-2">Upload Quiz</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- LECTURER: BULK SCHEDULE MANAGER MODAL -->
+    <div id="scheduleModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden z-[900] items-center justify-center p-0 sm:p-4">
+        <div class="sched-modal-shell bg-white w-full sm:rounded-xl sm:max-w-5xl shadow-2xl">
+
+            <!-- Header -->
+            <div class="p-3 sm:p-4 border-b flex justify-between items-center bg-slate-800 shrink-0 sm:rounded-t-xl">
+                <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+                    <i class="fas fa-calendar-alt text-blue-400 text-base sm:text-lg shrink-0"></i>
+                    <div class="min-w-0">
+                        <h3 class="font-black text-white truncate text-sm sm:text-base" id="schedSheetTitle">Manage Schedules</h3>
+                        <p class="text-[9px] sm:text-[10px] text-slate-400 font-bold uppercase tracking-widest">Schedule Manager</p>
+                    </div>
+                </div>
+                <button onclick="toggleModal('scheduleModal', false)" class="text-slate-400 hover:text-red-400 bg-slate-700 hover:bg-red-900/40 h-8 w-8 rounded-full flex items-center justify-center transition shrink-0 ml-2 sm:ml-3">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <!-- ── PORTRAIT ONLY: Tab Bar ──────────────────────────────────── -->
+            <div class="sched-tab-bar bg-slate-900 shrink-0">
+                <button id="schedTab_list" type="button" onclick="switchSchedTab('list')"
+                    class="flex-1 flex items-center justify-center gap-2 py-3 text-xs font-black uppercase tracking-widest transition border-b-2 border-blue-500 text-blue-300 bg-slate-800">
+                    <i class="fas fa-list-ul"></i> Schedules
+                </button>
+                <button id="schedTab_form" type="button" onclick="switchSchedTab('form')"
+                    class="flex-1 flex items-center justify-center gap-2 py-3 text-xs font-black uppercase tracking-widest transition border-b-2 border-transparent text-slate-400">
+                    <i class="fas fa-pen"></i> Add / Amend
+                </button>
+            </div>
+
+            <!-- ── PORTRAIT ONLY: Tab Panes ───────────────────────────────── -->
+            <div class="sched-tab-content">
+
+                <!-- Pane 1: Current Schedules -->
+                <div id="schedPane_list" class="sched-tab-pane active">
+                    <div class="px-3 py-2 bg-blue-900 text-white shrink-0 flex items-center justify-between">
+                        <span class="text-xs font-black uppercase tracking-widest"><i class="fas fa-list-ul mr-1.5 text-blue-300"></i>Current Schedules</span>
+                        <span class="text-[10px] text-blue-300 font-bold">Tap a row to edit it</span>
+                    </div>
+                    <div class="overflow-y-auto p-2 space-y-2 flex-1" id="currentSchedulesList_portrait">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <!-- Pane 2: Add / Amend Form -->
+                <div id="schedPane_form" class="sched-tab-pane">
+                    <div class="px-3 py-2 bg-green-800 text-white shrink-0 flex items-center justify-between">
+                        <span class="text-xs font-black uppercase tracking-widest"><i class="fas fa-pen mr-1.5 text-green-300"></i>Add / Amend Targets</span>
+                        <button type="button" onclick="addScheduleRow()" class="bg-green-600 hover:bg-green-500 text-white px-3 py-1 rounded text-xs font-bold transition border border-green-500 shadow-sm">
+                            <i class="fas fa-plus mr-1"></i> Add Row
+                        </button>
+                    </div>
+                    <div class="flex-1 overflow-y-auto p-3">
+                        <form id="schedForm_portrait" class="space-y-2" onsubmit="event.preventDefault(); saveSchedule();">
+                            <div id="schedRowsContainer_portrait" class="space-y-2"></div>
+                            <div class="pt-3 mt-1 border-t">
+                                <button type="submit" id="saveSchedBtn_portrait" class="w-full bg-blue-600 text-white font-bold p-3 rounded-lg hover:bg-blue-700 transition shadow">
+                                    <i class="fas fa-save mr-2"></i>Save Schedules
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- ── LANDSCAPE / DESKTOP: Side-by-side body ─────────────────── -->
+            <div class="sched-modal-body">
+
+                <!-- Left: Current Schedules -->
+                <div class="sched-list-col bg-gray-50">
+                    <div class="px-3 py-2 bg-blue-900 text-white shrink-0 flex items-center justify-between">
+                        <span class="text-xs font-black uppercase tracking-widest"><i class="fas fa-list-ul mr-1.5 text-blue-300"></i>Current Schedules</span>
+                        <span class="text-[10px] text-blue-300 font-bold">Tap row to edit →</span>
+                    </div>
+                    <div class="overflow-y-auto p-2 sm:p-3 space-y-2 flex-1" id="currentSchedulesList">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <!-- Right: Add / Amend Form -->
+                <div class="sched-form-col">
+                    <div class="px-3 py-2 bg-green-800 text-white shrink-0 flex items-center justify-between">
+                        <span class="text-xs font-black uppercase tracking-widest"><i class="fas fa-pen mr-1.5 text-green-300"></i>Add / Amend Targets</span>
+                        <button type="button" onclick="addScheduleRow()" class="bg-green-600 hover:bg-green-500 text-white px-3 py-1 rounded text-xs font-bold transition border border-green-500 shadow-sm">
+                            <i class="fas fa-plus mr-1"></i> Add Row
+                        </button>
+                    </div>
+                    <div class="flex-1 overflow-y-auto p-3 sm:p-4">
+                        <form id="schedForm" class="space-y-2" onsubmit="event.preventDefault(); saveSchedule();">
+                            <div id="schedRowsContainer" class="space-y-2"></div>
+                            <div class="pt-3 mt-1 border-t">
+                                <button type="submit" id="saveSchedBtn" class="w-full bg-blue-600 text-white font-bold p-3 rounded-lg hover:bg-blue-700 transition shadow">
+                                    <i class="fas fa-save mr-2"></i>Save Schedules
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <video id="video" width="640" height="480" style="position:fixed; top:0; left:0; opacity:0; pointer-events:none; z-index:-1;" autoplay playsinline></video>
+    <canvas id="canvas" style="display:none;"></canvas>
+
+    <script src="js/state.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/exam.js"></script>
+    <script src="js/lecturer.js"></script>
+</body>
+</html>
